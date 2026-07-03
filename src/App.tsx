@@ -1567,81 +1567,93 @@ export default function App() {
     return (
       <div 
         key={c.id} 
-        className="border border-brand-light-active bg-white rounded-3xl overflow-hidden flex flex-col justify-between hover-glow-card transition-all duration-300 text-left"
+        className="glass-panel rounded-3xl overflow-hidden flex flex-col justify-between hover-glow transition-all duration-300 text-left border border-stone-200/80 hover:border-deep-indigo/35 shadow-xs"
       >
-        <div className="relative">
-          <img src={c.image} alt="Course banner" className="w-full h-40 object-cover cursor-pointer" onClick={() => setViewedCourse(c)} />
+        <div className="relative overflow-hidden group">
+          <img 
+            src={c.image} 
+            alt="Course banner" 
+            className="w-full h-44 object-cover cursor-pointer group-hover:scale-102 transition-transform duration-500" 
+            onClick={() => setViewedCourse(c)} 
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
           <button 
             onClick={() => handleToggleFavorite(c.id)}
-            className="absolute top-2 right-2 bg-white/95 p-2 rounded-full hover:bg-white text-deep-indigo scale-100 active:scale-95 transition-all shadow-md z-10"
+            className="absolute top-3 right-3 bg-white/90 backdrop-blur-md p-2 rounded-full hover:bg-white text-deep-indigo scale-100 active:scale-95 transition-all shadow-md z-10 border border-white/20"
             title="Yêu thích"
           >
-            <Heart className={`w-4 h-4 ${favorites.includes(c.id) ? 'fill-deep-indigo text-deep-indigo' : 'text-gray-400'}`} />
+            <Heart className={`w-4 h-4 transition-colors ${favorites.includes(c.id) ? 'fill-deep-indigo text-deep-indigo' : 'text-gray-400'}`} />
           </button>
           
-          <div className="absolute bottom-2 left-2 flex gap-1 pointer-events-none">
+          <div className="absolute bottom-3 left-3 flex gap-1.5 pointer-events-none">
             {c.isBestseller && (
-              <span className="text-[8px] bg-yellow-500 text-brand-light px-2 py-0.5 rounded-md font-bold uppercase tracking-wider shadow-sm">Bán chạy</span>
+              <span className="text-[8px] bg-amber-500 text-white px-2.5 py-1 rounded-lg font-bold uppercase tracking-wider shadow-md">Bán chạy</span>
             )}
             {c.isNew && (
-              <span className="text-[8px] bg-blue-600 text-brand-light px-2 py-0.5 rounded-md font-bold uppercase tracking-wider shadow-sm">Mới nhất</span>
+              <span className="text-[8px] bg-indigo-600 text-white px-2.5 py-1 rounded-lg font-bold uppercase tracking-wider shadow-md">Mới nhất</span>
             )}
           </div>
         </div>
 
-        <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
-          <div>
-            <span className="text-[10px] text-gray-500 block uppercase font-mono tracking-wider font-semibold">{c.subcategory}</span>
-            <h4 className="text-[14px] font-bold text-main-darker leading-snug line-clamp-2 hover:text-brand-normal cursor-pointer mt-1" onClick={() => setViewedCourse(c)}>
+        <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
+          <div className="space-y-2">
+            <span className="text-[9px] text-indigo-600 bg-indigo-50/50 border border-indigo-100/50 px-2 py-0.5 rounded-md uppercase font-mono tracking-wider font-bold inline-block w-max leading-none">{c.subcategory}</span>
+            <h4 
+              className="text-[14px] font-black text-stone-850 leading-snug line-clamp-2 hover:text-brand-normal transition-colors cursor-pointer" 
+              onClick={() => setViewedCourse(c)}
+            >
               {c.title}
             </h4>
-            <p 
-              className="text-[11px] text-stone-500 mt-1 italic cursor-pointer hover:text-brand-normal hover:underline"
-              onClick={(e) => {
-                e.stopPropagation();
-                navigateTo(`instructor-profile?id=${c.instructorId || (c as any).instructor?.id || ''}`);
-              }}
-            >
-              Giảng viên: {c.instructorName}
-            </p>
             
-            <div className="flex items-center gap-1 text-[11px] text-yellow-500 mt-1.5 font-bold">
-              <span>{c.rating}</span>
-              <span>★</span>
-              <span className="text-gray-400 font-normal text-[10px]">({c.reviewCount})</span>
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <p 
+                className="text-stone-500 font-bold hover:text-brand-normal hover:underline cursor-pointer flex items-center gap-1"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigateTo(`instructor-profile?id=${c.instructorId || (c as any).instructor?.id || ''}`);
+                }}
+              >
+                🎓 {c.instructorName}
+              </p>
+              
+              <div className="flex items-center gap-1 bg-amber-50/60 border border-amber-100 text-amber-800 px-2 py-0.5 rounded-lg text-[10px] font-bold">
+                <span>{c.rating}</span>
+                <span className="text-amber-500">★</span>
+                <span className="text-stone-400 font-normal text-[9px]">({c.reviewCount})</span>
+              </div>
             </div>
           </div>
 
-          <div className="border-t border-stone-100 pt-3 flex items-center justify-between mt-3">
+          <div className="border-t border-stone-200/50 pt-3.5 flex items-center justify-between mt-1">
             <div>
               {c.salePrice ? (
                 <div className="flex flex-col">
-                  <span className="text-[13px] font-bold text-brand-dark">{formatVND(c.salePrice)}</span>
-                  <span className="text-[10px] text-stone-400 line-through">{formatVND(c.price)}</span>
+                  <span className="text-[14px] font-black text-deep-indigo leading-none">{formatVND(c.salePrice)}</span>
+                  <span className="text-[10px] text-stone-400 line-through mt-1">{formatVND(c.price)}</span>
                 </div>
               ) : (
-                <span className="text-[13px] font-bold text-brand-dark">{formatVND(c.price)}</span>
+                <span className="text-[14px] font-black text-deep-indigo leading-none">{formatVND(c.price)}</span>
               )}
             </div>
 
             <div className="flex gap-1.5 flex-nowrap">
               <button 
                 onClick={() => setViewedCourse(c)}
-                className="bg-[#f5ece3] hover:bg-[#dbcdc3] text-brand-dark text-[10px] font-bold py-2.5 px-4.5 rounded-xl transition-all cursor-pointer whitespace-nowrap"
+                className="bg-stone-100/80 hover:bg-stone-200/80 text-stone-700 text-[10px] font-bold py-2 px-4 rounded-xl transition-all cursor-pointer whitespace-nowrap border border-stone-200/50"
               >
                 Chi tiết
               </button>
               {isEnrolled ? (
                 <button 
                   onClick={() => setStudyingCourse(c)}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold py-2.5 px-4.5 rounded-xl transition-all whitespace-nowrap"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold py-2 px-4 rounded-xl transition-all whitespace-nowrap shadow-sm shadow-emerald-100/50"
                 >
                   Đang học
                 </button>
               ) : (
                 <button 
                   onClick={() => handleBuyCourseNow(c.id)}
-                  className="bg-deep-indigo hover:bg-deep-indigo/95 text-white text-[10px] font-bold py-2.5 px-5 rounded-xl transition-all flex items-center justify-center cursor-pointer whitespace-nowrap"
+                  className="bg-deep-indigo hover:bg-deep-indigo/95 text-white text-[10px] font-bold py-2 px-4.5 rounded-xl transition-all flex items-center justify-center cursor-pointer whitespace-nowrap shadow-md shadow-indigo-100/20 hover:scale-[1.01]"
                 >
                   Mua Ngay
                 </button>
@@ -1688,7 +1700,7 @@ export default function App() {
 
       {/* --- SITE NAVIGATION HEADER --- */}
       {!isAuthRoute && (
-        <header className="bg-white border-b border-brand-light-active py-2 md:py-3 px-4 md:px-8 flex justify-between items-center sticky top-0 z-40 shadow-xs">
+        <header className="glass-navbar py-2 md:py-3.5 px-4 md:px-8 flex justify-between items-center sticky top-0 z-40 transition-all duration-300">
         
         {/* Logo / Brand Name */}
         <button 
@@ -1696,12 +1708,12 @@ export default function App() {
           aria-label="MindHub Trang chủ"
           className="flex items-center gap-2.5 text-deep-indigo group select-none text-left shrink-0 animate-fade-in cursor-pointer border-none bg-transparent"
         >
-          <div className="header-logo group-hover:scale-105 transition-transform bg-white">
+          <div className="header-logo group-hover:scale-105 transition-transform bg-white/40 backdrop-blur-xs p-1 rounded-xl">
             <img src="/header-logo.png" alt="MindHub Logo" className="object-contain" width={100} height={40} />
           </div>
           <div className="hidden xs:block">
-            <span className="font-suisseintl font-black text-lg md:text-2xl tracking-tighter text-deep-ink leading-none block select-none group-hover:text-brand-normal transition-colors">MindHub</span>
-            <span className="text-[9px] text-slate font-suisseintlmono block mt-0.5 uppercase tracking-wide">Hệ thống Đào tạo & Quản trị Tri thức</span>
+            <span className="font-suisseintl font-black text-lg md:text-2xl tracking-tighter text-deep-ink leading-none block select-none group-hover:text-brand-normal transition-colors text-gradient-premium">MindHub</span>
+            <span className="text-[9px] text-slate font-suisseintlmono block mt-0.5 uppercase tracking-wider font-bold">Hệ thống Đào tạo & Quản trị Tri thức</span>
           </div>
         </button>
 
@@ -1720,7 +1732,7 @@ export default function App() {
                 setSearchQuery(e.target.value);
                 setShowMainSuggestions(true);
               }}
-              className="w-full text-[11px] sm:text-xs pl-8 sm:pl-9 pr-7 py-1.5 bg-stone-50 hover:bg-stone-50/70 border border-brand-light-active rounded-xl focus:bg-white focus:ring-1 focus:ring-deep-indigo focus:border-deep-indigo focus:outline-none transition-all"
+              className="w-full text-[11px] sm:text-xs pl-8 sm:pl-9 pr-7 py-2 bg-stone-105/50 hover:bg-stone-150/50 border border-stone-200/80 rounded-xl focus:bg-white focus:ring-2 focus:ring-deep-indigo/15 focus:border-deep-indigo focus:outline-none transition-all duration-300 shadow-3xs"
             />
             {searchQuery && (
               <button
@@ -2207,32 +2219,32 @@ export default function App() {
           </div>
 
           {/* Header Main Navigation Links (Replacing old tab bar) */}
-          <div className="flex items-center gap-1 sm:gap-1.5 pr-1 sm:pr-2 border-r border-brand-light-active select-none">
+          <div className="flex items-center gap-1 sm:gap-1.5 pr-1 sm:pr-2 border-r border-stone-200/80 select-none">
             <button 
               onClick={() => navigateTo('home')}
               aria-label="Khám phá khóa học"
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+              className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer flex items-center gap-1.5 border ${
                 activeTab === 'home' 
-                  ? 'bg-deep-indigo text-white border-deep-indigo shadow-3xs scale-102 font-black' 
-                  : 'bg-white hover:bg-stone-50 text-stone-650 border-stone-200'
+                  ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md shadow-indigo-100/50 scale-102 font-black' 
+                  : 'bg-white/40 hover:bg-stone-100/70 text-stone-650 border-stone-200/80 backdrop-blur-xs'
               }`}
               title="Khám phá khóa học"
             >
-              <Compass className={`w-4 h-4 ${activeTab === 'home' ? 'text-white' : 'text-brand-normal'}`} />
+              <Compass className={`w-4 h-4 transition-colors ${activeTab === 'home' ? 'text-white' : 'text-brand-normal'}`} />
               <span className="hidden lg:inline">Khám phá</span>
             </button>
             
             <button 
               onClick={() => navigateTo('intro')}
               aria-label="Giới thiệu MindHub"
-              className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+              className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer flex items-center gap-1.5 border ${
                 activeTab === 'intro' 
-                  ? 'bg-deep-indigo text-white border-deep-indigo shadow-3xs scale-102 font-black' 
-                  : 'bg-white hover:bg-stone-50 text-stone-650 border-stone-200'
+                  ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md shadow-indigo-100/50 scale-102 font-black' 
+                  : 'bg-white/40 hover:bg-stone-100/70 text-stone-650 border-stone-200/80 backdrop-blur-xs'
               }`}
               title="Giới thiệu MindHub"
             >
-              <Sparkles className={`w-4 h-4 ${activeTab === 'intro' ? 'text-white' : 'text-amber-500'}`} />
+              <Sparkles className={`w-4 h-4 transition-colors ${activeTab === 'intro' ? 'text-white' : 'text-amber-500'}`} />
               <span className="hidden lg:inline">Giới thiệu</span>
             </button>
           </div>
@@ -2243,16 +2255,16 @@ export default function App() {
               <button 
                 onClick={() => navigateTo('favorites')}
                 aria-label="Khóa học yêu thích"
-                className={`relative p-2 rounded-xl transition-all cursor-pointer border ${
+                className={`relative p-2 rounded-xl transition-all duration-300 cursor-pointer border ${
                   activeTab === 'favorites' 
-                    ? 'bg-deep-indigo text-white border-deep-indigo shadow-3xs scale-105 font-bold' 
-                    : 'bg-white hover:bg-stone-50 text-stone-750 border-stone-200'
+                    ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md scale-105 font-bold' 
+                    : 'bg-white/40 hover:bg-stone-100/70 text-stone-750 border-stone-200/80 backdrop-blur-xs'
                 }`}
                 title="Khóa học yêu thích"
               >
-                <Heart className={`w-4.5 h-4.5 ${activeTab === 'favorites' ? 'fill-white text-white' : favorites.length > 0 ? 'fill-deep-indigo text-deep-indigo' : 'text-stone-500'}`} />
+                <Heart className={`w-4.5 h-4.5 transition-colors ${activeTab === 'favorites' ? 'fill-white text-white' : favorites.length > 0 ? 'fill-deep-indigo text-deep-indigo' : 'text-stone-500'}`} />
                 {favorites.length > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-rose-500 text-white font-mono text-[9px] w-4.5 h-4.5 rounded-full flex items-center justify-center font-bold shadow-xs">
+                  <span className="absolute -top-1 -right-1 bg-rose-500 text-white font-mono text-[9px] w-4.5 h-4.5 rounded-full flex items-center justify-center font-bold shadow-sm">
                     {favorites.length}
                   </span>
                 )}
@@ -2261,28 +2273,28 @@ export default function App() {
               <button 
                 onClick={() => navigateTo('about')}
                 aria-label="Giới thiệu"
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer flex items-center gap-1.5 border ${
                   activeTab === 'about' 
-                    ? 'bg-deep-indigo text-white border-deep-indigo shadow-3xs scale-102 font-black' 
-                    : 'bg-white hover:bg-stone-50 text-stone-650 border-stone-200'
+                    ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md scale-102 font-black' 
+                    : 'bg-white/40 hover:bg-stone-100/70 text-stone-650 border-stone-200/80 backdrop-blur-xs'
                 }`}
                 title="Giới thiệu"
               >
-                <Users className={`w-4 h-4 ${activeTab === 'about' ? 'text-white' : 'text-emerald-500'}`} />
+                <Users className={`w-4 h-4 transition-colors ${activeTab === 'about' ? 'text-white' : 'text-emerald-500'}`} />
                 <span className="hidden lg:inline">Giới thiệu</span>
               </button>
 
               <button 
                 onClick={() => navigateTo('contact')}
                 aria-label="Liên hệ"
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer flex items-center gap-1.5 border ${
                   activeTab === 'contact' 
-                    ? 'bg-deep-indigo text-white border-deep-indigo shadow-3xs scale-102 font-black' 
-                    : 'bg-white hover:bg-stone-50 text-stone-650 border-stone-200'
+                    ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md scale-102 font-black' 
+                    : 'bg-white/40 hover:bg-stone-100/70 text-stone-650 border-stone-200/80 backdrop-blur-xs'
                 }`}
                 title="Liên hệ"
               >
-                <MessageSquare className={`w-4 h-4 ${activeTab === 'contact' ? 'text-white' : 'text-emerald-500'}`} />
+                <MessageSquare className={`w-4 h-4 transition-colors ${activeTab === 'contact' ? 'text-white' : 'text-emerald-500'}`} />
                 <span className="hidden lg:inline">Liên hệ</span>
               </button>
             </>
@@ -2292,14 +2304,14 @@ export default function App() {
           <button 
             onClick={() => navigateTo('faq')}
             aria-label="Mindhub FAQ"
-            className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+            className={`px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer flex items-center gap-1.5 border ${
               activeTab === 'faq' 
-                ? 'bg-[#8b5e3c] text-white border-[#8b5e3c] shadow-3xs scale-102 font-black' 
-                : 'bg-white hover:bg-stone-50 text-stone-750 border-stone-200 hover:text-[#8b5e3c]'
+                ? 'bg-deep-indigo text-white border-deep-indigo/30 shadow-md scale-102 font-black' 
+                : 'bg-white/40 hover:bg-stone-100/70 text-stone-750 border-stone-200/80 backdrop-blur-xs'
             }`}
             title="Trung tâm Trợ giúp và FAQ"
           >
-            <HelpCircle className={`w-4 h-4 ${activeTab === 'faq' ? 'text-white' : ''}`} />
+            <HelpCircle className={`w-4 h-4 transition-colors ${activeTab === 'faq' ? 'text-white' : ''}`} />
             <span className="hidden lg:inline">Mindhub FAQ</span>
           </button>
 
@@ -4852,46 +4864,50 @@ export default function App() {
 
                       return (
                         <div 
-                          style={{ backgroundColor: currentBanner.backgroundColor || '#fcf8f2', color: currentBanner.textColor || '#432c28' }}
-                          className="p-6 md:p-10 rounded-2xl border border-brand-light-active relative overflow-hidden text-left"
+                          style={{ 
+                            background: currentBanner.backgroundColor ? `linear-gradient(135deg, ${currentBanner.backgroundColor} 0%, rgba(17, 26, 74, 0.95) 100%)` : 'linear-gradient(135deg, #111a4a 0%, #023247 100%)',
+                            color: '#ffffff'
+                          }}
+                          className="p-8 md:p-12 rounded-3xl border border-white/10 relative overflow-hidden text-left shadow-2xl transition-all duration-300"
                         >
-                          {/* Decorative background logo blob */}
-                          <div className="absolute -top-10 -right-10 w-44 h-44 bg-[#e8d8c8]/50 rounded-full filter blur-2xl opacity-40 select-none pointer-events-none animate-float-slow"></div>
+                          {/* Glowing background decor blobs */}
+                          <div className="absolute -top-10 -right-10 w-64 h-64 bg-indigo-500/20 rounded-full filter blur-3xl pointer-events-none select-none animate-pulse duration-[8s]" />
+                          <div className="absolute bottom-[-10%] left-[20%] w-60 h-60 bg-[#ec652b]/10 rounded-full filter blur-3xl pointer-events-none select-none animate-pulse duration-[6s]" />
                           
                           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center relative z-10">
                             
                             {/* Left Column - Content */}
-                            <div className="lg:col-span-7 space-y-4 lg:space-y-5">
+                            <div className="lg:col-span-7 space-y-4 lg:space-y-6">
                               <div className="flex items-center gap-2">
                                 <span 
-                                  className="text-[9px] md:text-[10px] font-bold tracking-[0.2em] uppercase px-2.5 py-1 rounded-full bg-white/60 backdrop-blur-xs shadow-3xs inline-block"
-                                  style={{ color: currentBanner.accentColor }}
+                                  className="text-[9px] md:text-[10px] font-bold tracking-[0.2em] uppercase px-3 py-1 rounded-full bg-white/10 backdrop-blur-xs border border-white/10 shadow-3xs inline-block"
+                                  style={{ color: '#c1e8ef' }}
                                 >
                                   TIN TỔNG TIÊU ĐIỂM
                                 </span>
                                 {displayBanners.length > 1 && (
-                                  <span className="text-[9px] uppercase font-mono px-2 py-0.5 bg-black/5 rounded-md font-bold">
+                                  <span className="text-[9px] uppercase font-mono px-2 py-0.5 bg-white/5 rounded-md font-bold text-white/80">
                                     Trang {safeIndex + 1}/{displayBanners.length}
                                   </span>
                                 )}
                               </div>
                               
-                              <h1 className="text-2xl md:text-3xl lg:text-4xl font-extrabold tracking-tight leading-[1.1]">
-                                Xin chào, <span className="underline font-semibold" style={{ textDecorationColor: currentBanner.accentColor }}>{currentUser.name}</span>!
-                                <span className="block font-serif italic font-normal text-2xl md:text-3xl lg:text-[36px] mt-2 leading-[1.15]" style={{ color: currentBanner.accentColor }}>
+                              <h1 className="text-2xl md:text-3xl lg:text-4xl font-extrabold tracking-tight leading-[1.1] text-white">
+                                Xin chào, <span className="underline font-semibold" style={{ textDecorationColor: currentBanner.accentColor || '#c1e8ef' }}>{currentUser.name}</span>!
+                                <span className="block font-sans font-black text-2xl md:text-3.5xl lg:text-[38px] mt-3 leading-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-indigo-200 drop-shadow-sm">
                                   {currentBanner.title}
                                 </span>
                               </h1>
                               
-                              <p className="text-xs md:text-sm leading-relaxed font-sans max-w-xl opacity-90">
+                              <p className="text-xs md:text-sm leading-relaxed font-sans max-w-xl text-white/80 font-medium">
                                 {currentBanner.subtitle}
                               </p>
-
-                              <div className="flex flex-wrap gap-2 pt-1">
+ 
+                              <div className="flex flex-wrap gap-3 pt-1">
                                 <button 
                                   onClick={handleActionClick}
-                                  style={{ backgroundColor: currentBanner.accentColor }}
-                                  className="inline-flex items-center justify-center gap-2 text-white px-8 py-3 rounded-xl font-extrabold text-[11px] uppercase tracking-wider transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5 cursor-pointer hover:brightness-105"
+                                  style={{ backgroundColor: currentBanner.accentColor || '#ec652b' }}
+                                  className="inline-flex items-center justify-center gap-2 text-white px-8 py-3 rounded-xl font-extrabold text-[11px] uppercase tracking-wider transition-all duration-300 shadow-md hover:shadow-lg hover:scale-[1.02] cursor-pointer hover:brightness-110"
                                 >
                                   {currentBanner.actionText} <span className="text-sm">→</span>
                                 </button>
@@ -4903,37 +4919,36 @@ export default function App() {
                                     setIntroAutoCloseCountdown(null);
                                     setShowHeroPopup(false); // also close modal to view video
                                   }}
-                                  className="inline-flex items-center justify-center gap-2 bg-white/80 hover:bg-white text-stone-700 border border-brand-light-active px-6 py-3 rounded-xl font-extrabold text-[11px] uppercase tracking-wider transition-all shadow-xs cursor-pointer"
+                                  className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 px-6 py-3 rounded-xl font-extrabold text-[11px] uppercase tracking-wider transition-all duration-300 backdrop-blur-md cursor-pointer hover:scale-[1.02]"
                                 >
                                   Xem giới thiệu <span className="text-xs">▶</span>
                                 </button>
                               </div>
-
-
-
+ 
                               {/* Stats Row */}
-                              <div className="pt-3 border-t border-brand-light-active/40 flex gap-4 items-center text-[11px] text-stone-500">
+                              <div className="pt-4 border-t border-white/10 flex gap-6 items-center text-[11px] text-white/70">
                                 <div>
-                                  <span className="font-serif italic text-base font-bold text-[#432c28] block">15k+</span>
-                                  <span className="text-[8px] uppercase tracking-widest font-bold text-stone-400">HỌC VIÊN</span>
+                                  <span className="font-sans text-base font-black text-white block">15k+</span>
+                                  <span className="text-[8px] uppercase tracking-widest font-bold text-white/50">HỌC VIÊN</span>
                                 </div>
-                                <div className="w-px h-6 bg-brand-light-active/50"></div>
+                                <div className="w-px h-6 bg-white/10"></div>
                                 <div>
-                                  <span className="font-serif italic text-base font-bold text-[#432c28] block">120+</span>
-                                  <span className="text-[8px] uppercase tracking-widest font-bold text-stone-400">CHUYÊN GIA</span>
+                                  <span className="font-sans text-base font-black text-white block">120+</span>
+                                  <span className="text-[8px] uppercase tracking-widest font-bold text-white/50">CHUYÊN GIA</span>
                                 </div>
-                                <div className="w-px h-6 bg-brand-light-active/50"></div>
+                                <div className="w-px h-6 bg-white/10"></div>
                                 <div>
-                                  <span className="font-serif italic text-base font-bold text-[#432c28] block font-semibold text-[#8b5e3c]">4.9/5</span>
-                                  <span className="text-[8px] uppercase tracking-widest font-bold text-stone-400">ĐÁNH GIÁ</span>
+                                  <span className="font-sans text-base font-black text-cyan-300 block font-bold">4.9/5</span>
+                                  <span className="text-[8px] uppercase tracking-widest font-bold text-white/50">ĐÁNH GIÁ</span>
                                 </div>
                               </div>
                             </div>
-
+ 
                             {/* Right Column - Image */}
                             <div className="lg:col-span-5 relative flex flex-col items-center justify-center p-2">
-                              <div className="absolute inset-0 bg-white border border-brand-light-active rounded-2xl -translate-x-2 -translate-y-2 z-0"></div>
-                              <div className="relative w-full h-[220px] md:h-[260px] rounded-2xl overflow-hidden border-2 border-white shadow-md z-10">
+                              <div className="absolute inset-0 bg-white/5 border border-white/10 rounded-2xl -translate-x-2 -translate-y-2 z-0 backdrop-blur-xs"></div>
+                              <div className="relative w-full h-[220px] md:h-[270px] rounded-2xl overflow-hidden border border-white/10 shadow-2xl z-10 hover:scale-[1.02] transition-transform duration-500">
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#111a4a]/40 to-transparent z-20 pointer-events-none" />
                                 <img 
                                   src={currentBanner.imageUrl || "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&q=80&w=1000"} 
                                   alt={currentBanner.title} 
@@ -4941,26 +4956,26 @@ export default function App() {
                                   className="w-full h-full object-cover select-none" 
                                 />
                               </div>
-
+ 
                               {/* Arrows */}
                               {displayBanners.length > 1 && (
                                 <div className="absolute bottom-4 right-4 z-30 flex gap-1.5">
                                   <button
                                     onClick={() => setCurrentBannerIndex(prev => (prev - 1 + displayBanners.length) % displayBanners.length)}
-                                    className="w-8 h-8 bg-stone-900/85 hover:bg-stone-900 text-white rounded-full flex items-center justify-center backdrop-blur-xs transition-transform active:scale-90 cursor-pointer text-xs"
+                                    className="w-8 h-8 bg-black/40 hover:bg-black/60 text-white rounded-full flex items-center justify-center backdrop-blur-xs transition-all active:scale-90 cursor-pointer text-xs border border-white/10"
                                   >
                                     ←
                                   </button>
                                   <button
                                     onClick={() => setCurrentBannerIndex(prev => (prev + 1) % displayBanners.length)}
-                                    className="w-8 h-8 bg-stone-900/85 hover:bg-stone-900 text-white rounded-full flex items-center justify-center backdrop-blur-xs transition-transform active:scale-90 cursor-pointer text-xs"
+                                    className="w-8 h-8 bg-black/40 hover:bg-black/60 text-white rounded-full flex items-center justify-center backdrop-blur-xs transition-all active:scale-90 cursor-pointer text-xs border border-white/10"
                                   >
                                     →
                                   </button>
                                 </div>
                               )}
                             </div>
-
+ 
                           </div>
                         </div>
                       );
