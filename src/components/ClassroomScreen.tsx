@@ -6,8 +6,9 @@ import {
   Video, Clock, BarChart2, FolderMinus, FolderPlus, FolderOpen, PenSquare,
   Maximize, Minimize
 } from 'lucide-react';
-import { Course, Lesson, StudentProgress, MentorMessage, QAMessage, User } from '../types';
+import { Course, Chapter, Lesson, StudentProgress, MentorMessage, QAMessage, User } from '../types';
 import { safeLocalStorage as localStorage } from '../utils/safeStorage';
+import { ApiService } from '../services/api';
 
 interface ClassroomScreenProps {
   course: Course;
@@ -16,7 +17,30 @@ interface ClassroomScreenProps {
   enrolledCourseIds?: string[];
 }
 
-export default function ClassroomScreen({ course, currentUser, onClose, enrolledCourseIds = [] }: ClassroomScreenProps) {
+export default function ClassroomScreen({ course: courseProp, currentUser, onClose, enrolledCourseIds = [] }: ClassroomScreenProps) {
+  // Khóa vào từ /me/courses chỉ có info cơ bản (không kèm sections/lessons), nên
+  // nếu thiếu giáo án ta nạp outline riêng để dựng danh sách chương/bài học.
+  const [outlineChapters, setOutlineChapters] = useState<Chapter[] | null>(null);
+  const [isLoadingOutline, setIsLoadingOutline] = useState(false);
+
+  const course: Course = useMemo(() => {
+    if (courseProp.chapters && courseProp.chapters.length > 0) return courseProp;
+    if (outlineChapters) return { ...courseProp, chapters: outlineChapters };
+    return courseProp;
+  }, [courseProp, outlineChapters]);
+
+  useEffect(() => {
+    if (courseProp.chapters && courseProp.chapters.length > 0) return;
+    if (ApiService.getConfig().mode !== 'api') return;
+    let cancelled = false;
+    setIsLoadingOutline(true);
+    ApiService.getStudentCourseChapters(courseProp.id)
+      .then(chapters => { if (!cancelled) setOutlineChapters(chapters); })
+      .catch(err => { if (!cancelled) console.warn('Không nạp được nội dung khóa học:', err?.message || err); })
+      .finally(() => { if (!cancelled) setIsLoadingOutline(false); });
+    return () => { cancelled = true; };
+  }, [courseProp.id, courseProp.chapters]);
+
   // Find active chapter and lesson safely
   const allLessons: Lesson[] = (course.chapters || []).flatMap(c => c ? (c.lessons || []) : []);
 
@@ -77,6 +101,25 @@ export default function ClassroomScreen({ course, currentUser, onClose, enrolled
     const selected = activeLesson.qualities.find(q => q.label === videoResolution);
     return selected ? selected.url : activeLesson.videoUrl;
   }, [activeLesson, videoResolution]);
+
+  // Link streaming đã ký (private video). Chỉ xin cho học viên đã sở hữu khóa (enrolled/instructor/admin).
+  // Bài preview và mock mode vẫn dùng currentVideoUrl (URL công khai).
+  const [signedVideoUrl, setSignedVideoUrl] = useState<string>('');
+  useEffect(() => {
+    let cancelled = false;
+    setSignedVideoUrl('');
+    const lesson = activeLesson;
+    if (!lesson || lesson.type !== 'video') return;
+    if (ApiService.getConfig().mode !== 'api') return;
+    if (!hasFullCourseAccess) return; // chưa sở hữu khóa -> backend sẽ 403, không gọi
+    ApiService.getSignedLessonVideoUrl(lesson.id)
+      .then(res => { if (!cancelled && res?.stream_url) setSignedVideoUrl(res.stream_url); })
+      .catch(err => { if (!cancelled) console.warn('Không lấy được link video đã ký:', err?.message || err); });
+    return () => { cancelled = true; };
+  }, [activeLesson?.id, hasFullCourseAccess]);
+
+  // Nguồn phát: ưu tiên link đã ký, fallback về URL công khai/preview.
+  const videoSrc = signedVideoUrl || currentVideoUrl;
 
   const handleResolutionChange = (newRes: string) => {
     if (!videoRef.current || newRes === videoResolution) return;
@@ -526,6 +569,15 @@ Nó tự biến mọi component của bạn thành 'pure memoized render' tươn
   // Mock certificate verified code
   const verificationCode = `CERT-MD-${course.id.toUpperCase()}-${currentUser.id.toUpperCase()}`;
 
+  if ((allLessons.length === 0 || !activeLesson) && isLoadingOutline) {
+    return (
+      <div className="fixed inset-0 bg-stone-950 z-[9999] flex flex-col items-center justify-center h-screen text-stone-250 font-sans p-6 text-center">
+        <div className="w-14 h-14 border-4 border-stone-700 border-t-amber-500 rounded-full animate-spin mb-5"></div>
+        <p className="text-stone-400 text-xs">Đang tải nội dung bài học…</p>
+      </div>
+    );
+  }
+
   if (allLessons.length === 0 || !activeLesson) {
     return (
       <div className="fixed inset-0 bg-stone-950 z-[9999] flex flex-col items-center justify-center h-screen text-stone-250 font-sans p-6 text-center">
@@ -940,7 +992,7 @@ Nó tự biến mọi component của bạn thành 'pure memoized render' tươn
 
                 <video
                   ref={videoRef}
-                  src={currentVideoUrl}
+                  src={videoSrc}
                   className="absolute inset-0 w-full h-full object-contain bg-black z-0"
                   onTimeUpdate={(e) => {
                     setVideoTime(e.currentTarget.currentTime);

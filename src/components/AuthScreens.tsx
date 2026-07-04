@@ -6,9 +6,9 @@ import { SYSTEM_ROLE_USERS } from '../data';
 import { ApiService } from '../services/api';
 
 const DB_SEED_ACCOUNTS = [
-  { id: 'db-1', name: 'Student Test', email: 'student.test@mindhub.local', password: 'password123', role: 'student', avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150', description: 'Học viên' },
-  { id: 'db-2', name: 'Instructor Test', email: 'instructor.test@mindhub.local', password: 'password123', role: 'instructor', avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=150', description: 'Giảng viên' },
-  { id: 'db-3', name: 'Admin Test', email: 'admin.test@mindhub.local', password: 'password123', role: 'admin', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=150', description: 'Quản trị viên' },
+  { id: 'db-1', name: 'Học viên (Lê Gia Bảo)', email: 'learner1@mindhub.test', password: '12345678', role: 'student', avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150', description: 'Học viên' },
+  { id: 'db-2', name: 'Giảng viên (Nguyễn Minh Khoa)', email: 'instructor1@mindhub.test', password: '12345678', role: 'instructor', avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=150', description: 'Giảng viên' },
+  { id: 'db-3', name: 'Admin (MindHub Admin)', email: 'admin@mindhub.test', password: '12345678', role: 'admin', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=150', description: 'Quản trị viên' },
 ];
 
 interface AuthScreensProps {
@@ -153,7 +153,7 @@ export default function AuthScreens({ onLoginSuccess, onClose, initialMode = 'lo
     setEmail(seed.email);
     setPassword(seed.password);
     setErrorMsg('');
-    setSuccessMsg(`Đã tự động cấu hình hòm thư: ${seed.email}. Vui lòng nhấn "Truy cập hệ thống" để kết nối database!`);
+    setSuccessMsg(`Đang đăng nhập bằng ${seed.email}...`);
     
     // Auto-login instantly for rapid testing in API mode!
     const isApi = ApiService.getConfig().mode === 'api';
@@ -483,7 +483,7 @@ export default function AuthScreens({ onLoginSuccess, onClose, initialMode = 'lo
                     <div className="space-y-2">
                       <div className="border-b pb-1 border-stone-200/50 mb-1.5 font-sans">
                         <span className="text-[8px] font-bold uppercase text-stone-500 block font-mono">DỮ LIỆU THẬT TRONG DATABASE BE</span>
-                        <p className="text-[10px] text-stone-500 leading-normal">Bấm bất kỳ tài khoản nào để tự động điền mật khẩu mẫu <b className="font-mono">12345678</b>:</p>
+                        <p className="text-[10px] text-stone-500 leading-normal">Bấm bất kỳ tài khoản nào để <b>đăng nhập ngay</b>, không cần nhập mật khẩu:</p>
                       </div>
 
                       <div className="space-y-1.5 max-h-[250px] overflow-y-auto tactile-scrollbar pr-0.5">

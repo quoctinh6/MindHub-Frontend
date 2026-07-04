@@ -21,20 +21,155 @@ import { SYSTEM_ROLE_USERS } from '../data';
 export interface ApiConfig {
   mode: 'mock' | 'api';
   baseUrl: string;
+  mediaBaseUrl: string;
   authToken?: string;
   isLogEnabled: boolean;
 }
 
 // Read configuration from local storage or environment variables
-const initialMode = 'mock';
+const initialMode = (localStorage.getItem('mindhub_api_mode') || (import.meta as any).env?.VITE_API_MODE || 'mock').replace(/"/g, '') as 'mock' | 'api';
 const initialBaseUrl = localStorage.getItem('mindhub_api_base_url') || (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:8000/api';
+const initialMediaBaseUrl = (import.meta as any).env?.VITE_MEDIA_BASE_URL || 'https://mindhub.io.vn/mindhub-media';
 
 const config: ApiConfig = {
-  mode: 'mock',
+  mode: initialMode,
   baseUrl: initialBaseUrl,
+  mediaBaseUrl: initialMediaBaseUrl.replace(/\/$/, ''),
   authToken: localStorage.getItem('mindhub_api_token') || undefined,
   isLogEnabled: true,
 };
+
+// ==========================================
+// MEDIA URL RESOLVER & API DATA MAPPERS
+// ==========================================
+
+/**
+ * Resolves a relative media path from the API to an absolute URL.
+ * Input:  "/thumbnails/backend_interview.jpg"
+ * Output: "https://mindhub.io.vn/thumbnails/backend_interview.jpg"
+ * If path is already absolute (starts with http), returns as-is.
+ */
+function resolveMediaUrl(path: string | null | undefined, fallback: string = ''): string {
+  if (!path) return fallback;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  const cleanPath = path.startsWith('/') ? path : '/' + path;
+  return `${config.mediaBaseUrl}${cleanPath}`;
+}
+
+/**
+ * Converts duration in seconds to "MM:SS" display format.
+ */
+function formatDuration(seconds: number | null | undefined): string {
+  if (!seconds || seconds <= 0) return '0:00';
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+/**
+ * Maps a single lesson from API snake_case format to frontend Lesson type.
+ */
+function mapApiLesson(apiLesson: any): Lesson {
+  return {
+    id: String(apiLesson.id || ''),
+    title: apiLesson.title || '',
+    type: mapLessonType(apiLesson.lesson_type),
+    duration: formatDuration(apiLesson.video_duration_seconds),
+    videoUrl: resolveMediaUrl(apiLesson.video_url),
+    isPreview: !!apiLesson.is_preview,
+    content: apiLesson.content || '',
+    quiz: undefined,
+    assignment: undefined,
+    resources: [],
+    qualities: [],
+  };
+}
+
+/** Maps API lesson_type string to frontend type union */
+function mapLessonType(apiType: string | null | undefined): 'video' | 'quiz' | 'assignment' | 'doc' {
+  if (!apiType) return 'video';
+  const t = apiType.toLowerCase();
+  if (t === 'video' || t === 'quiz' || t === 'assignment' || t === 'doc') return t;
+  if (t === 'document' || t === 'text') return 'doc';
+  return 'video';
+}
+
+/**
+ * Maps a course from API snake_case response to frontend Course type.
+ * Works for both list items (minimal fields) and detail responses (full fields).
+ */
+function mapApiCourse(api: any): Course {
+  // Handle sections → chapters mapping
+  const chapters: Chapter[] = (api.sections || []).map((section: any, sIdx: number) => ({
+    id: String(section.id || `s-${sIdx}`),
+    title: section.title || `Chương ${sIdx + 1}`,
+    lessons: (section.lessons || []).map((l: any) => mapApiLesson(l)),
+  }));
+
+  // Handle reviews mapping
+  const reviews = (api.reviews || []).map((r: any) => ({
+    id: String(r.id || ''),
+    userName: r.user?.full_name || r.user_name || 'Học viên',
+    userAvatar: resolveMediaUrl(r.user?.avatar_url, 'https://ui-avatars.com/api/?name=HV&background=6366f1&color=fff'),
+    rating: r.rating || 0,
+    comment: r.comment || r.content || '',
+    date: r.created_at || '',
+  }));
+
+  // Handle FAQs mapping
+  const faqs = (api.faqs || []).map((f: any) => ({
+    question: f.question || f.q || '',
+    answer: f.answer || f.a || '',
+    q: f.question || f.q || '',
+    a: f.answer || f.a || '',
+  }));
+
+  // Categories mapping
+  const categories = api.categories || [];
+  const parentCat = categories.find((c: any) => !c.parent_id) || categories[0];
+  const childCat = categories.find((c: any) => c.parent_id) || categories[1];
+
+  // Check if course is "new" (published within last 30 days)
+  const isNew = api.published_at ? (Date.now() - new Date(api.published_at).getTime()) < 30 * 24 * 60 * 60 * 1000 : false;
+
+  return {
+    id: String(api.id || ''),
+    title: api.title || '',
+    subtitle: api.short_description || api.subtitle || '',
+    description: api.description || api.short_description || '',
+    category: parentCat?.name || childCat?.name || '',
+    subcategory: childCat?.name || '',
+    instructorId: String(api.instructor?.id || ''),
+    instructorName: api.instructor?.full_name || api.instructor_name || '',
+    instructorTitle: api.instructor?.title || '',
+    instructorAvatar: resolveMediaUrl(api.instructor?.avatar_url, 'https://ui-avatars.com/api/?name=' + encodeURIComponent(api.instructor?.full_name || 'GV') + '&background=6366f1&color=fff'),
+    instructorBio: api.instructor?.bio || '',
+    price: api.price || 0,
+    salePrice: api.sale_price ?? null,
+    rating: api.average_rating || 0,
+    reviewCount: api.reviews_count || 0,
+    enrolledCount: api.enrollments_count || 0,
+    completionRate: api.completion_rate || 0,
+    isFeatured: !!api.is_featured,
+    isBestseller: !!api.is_bestseller,
+    isNew: isNew,
+    image: resolveMediaUrl(api.thumbnail_url, 'https://placehold.co/800x450/1a1a2e/e0e0e0?text=MindHub'),
+    chapters: chapters,
+    reviews: reviews,
+    faqs: faqs,
+    requirements: api.requirements || [],
+    willLearn: api.outcomes || api.will_learn || [],
+    status: (api.status as any) || 'active',
+    createdAt: api.published_at || api.created_at || '',
+    allowSkip: api.allow_skip ?? true,
+    allowDownload: api.allow_download ?? false,
+    allowDiscussion: api.allow_discussion ?? true,
+    giveCertificate: api.give_certificate ?? false,
+    allowFreeDoc: api.allow_free_doc ?? false,
+    allowFreeVideo: api.allow_free_video ?? false,
+    freeVideoDuration: api.free_video_duration || 0,
+  };
+}
 
 // Simplified Dev Live Logger inside Admin/Instructor dashboard console
 const devLog = (category: string, action: string, payload?: any) => {
@@ -105,7 +240,14 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
     return { success: true } as unknown as T;
   }
 
-  return response.json() as Promise<T>;
+  const json = await response.json();
+  
+  // Auto-unwrap Laravel's standard { success, data, message, meta } wrapper
+  if (json && typeof json === 'object' && 'data' in json && !Array.isArray(json)) {
+    return json.data as T;
+  }
+  
+  return json as T;
 }
 
 export const ApiService = {
@@ -117,10 +259,10 @@ export const ApiService = {
   },
 
   setMode(mode: 'mock' | 'api') {
-    config.mode = 'mock';
-    localStorage.setItem('mindhub_api_mode', 'mock');
-    devLog('Config', 'Changed API mode (forced to mock)', { mode: 'mock' });
-    window.dispatchEvent(new CustomEvent('mindhub-api-mode-changed', { detail: 'mock' }));
+    config.mode = mode;
+    localStorage.setItem('mindhub_api_mode', mode);
+    devLog('Config', `Changed API mode to: ${mode}`, { mode });
+    window.dispatchEvent(new CustomEvent('mindhub-api-mode-changed', { detail: mode }));
   },
 
   setBaseUrl(url: string) {
@@ -202,12 +344,13 @@ export const ApiService = {
   async register(payload: any): Promise<{ user: User; token: string }> {
     devLog('Auth', 'Register new student', { email: payload.email });
     if (config.mode === 'api') {
-      const res = await apiFetch<{ user: User; token: string }>('/auth/register', {
+      const res = await apiFetch<any>('/auth/register', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      this.setAuthToken(res.token);
-      return res;
+      const token = res.access_token ?? res.token;
+      this.setAuthToken(token);
+      return { ...res, token };
     }
     const users = MockDB.getState().users;
     let newUser = { id: 'u-' + Date.now(), name: payload.name, email: payload.email, role: 'student', bio: '' };
@@ -219,12 +362,14 @@ export const ApiService = {
   async login(payload: any): Promise<{ user: User; token: string }> {
     devLog('Auth', 'Login credentials authentication', { email: payload.email });
     if (config.mode === 'api') {
-      const res = await apiFetch<{ user: User; token: string }>('/auth/login', {
+      const res = await apiFetch<any>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      this.setAuthToken(res.token);
-      return res;
+      // Backend returns the JWT in `access_token` (not `token`).
+      const token = res.access_token ?? res.token;
+      this.setAuthToken(token);
+      return { ...res, token };
     }
     const users = MockDB.getState().users;
     let user = users.find(u => u.email === payload.email);
@@ -269,9 +414,10 @@ export const ApiService = {
   async refreshToken(): Promise<{ token: string }> {
     devLog('Auth', 'Request Token Refresh rotation');
     if (config.mode === 'api') {
-      const res = await apiFetch<{ token: string }>('/auth/refresh', { method: 'POST' });
-      this.setAuthToken(res.token);
-      return res;
+      const res = await apiFetch<any>('/auth/refresh', { method: 'POST' });
+      const token = res.access_token ?? res.token;
+      this.setAuthToken(token);
+      return { ...res, token };
     }
     return { token: 'mock-refreshed-token' };
   },
@@ -356,12 +502,13 @@ export const ApiService = {
   async authWithGoogle(token: string): Promise<{ user: User; token: string }> {
     devLog('Auth', 'Google OAuth single-sign-on integration');
     if (config.mode === 'api') {
-      const res = await apiFetch<{ user: User; token: string }>('/auth/google', {
+      const res = await apiFetch<any>('/auth/google', {
         method: 'POST',
         body: JSON.stringify({ token }),
       });
-      this.setAuthToken(res.token);
-      return res;
+      const authToken = res.access_token ?? res.token;
+      this.setAuthToken(authToken);
+      return { ...res, token: authToken };
     }
     return { user: { id: 'u-google', name: 'Google Student', email: 'student@gmail.com', role: 'student' } as any, token: 'mock-google-token' };
   },
@@ -392,7 +539,11 @@ export const ApiService = {
   async getCategoriesWithCount(): Promise<{name: string, count: number}[]> {
     if (config.mode === 'api') {
       try {
-        return await apiFetch<{name: string, count: number}[]>('/courses/categories');
+        const raw = await apiFetch<any[]>('/categories');
+        return (raw || []).map((cat: any) => ({
+          name: cat.name || '',
+          count: cat.courses_count ?? cat.count ?? 0,
+        }));
       } catch (e) {
         console.warn('Failed to fetch categories', e);
         return [];
@@ -411,7 +562,8 @@ export const ApiService = {
   async getUserEnrollments(userId: string): Promise<any[]> {
     if (config.mode === 'api') {
       try {
-        return await apiFetch<any[]>(`/users/${userId}/enrollments`);
+        // Backend route: GET /me/courses (no /users/{id}/enrollments route exists)
+        return await apiFetch<any[]>('/me/courses');
       } catch(e) {
         return [];
       }
@@ -422,7 +574,8 @@ export const ApiService = {
   async getUserActivities(userId: string): Promise<any[]> {
     if (config.mode === 'api') {
       try {
-        return await apiFetch<any[]>(`/users/${userId}/activities`);
+        // Backend route: GET /learning-logs/my (no /users/{id}/activities route exists)
+        return await apiFetch<any[]>('/learning-logs/my');
       } catch(e) {
         return [];
       }
@@ -435,9 +588,9 @@ export const ApiService = {
     const start = Date.now();
     try {
       if (config.mode === 'api') {
-        const response = await fetch(`${config.baseUrl}/courses/instructor/${instructorId}`);
-        if (!response.ok) throw new Error('API fetch failed');
-        return await response.json();
+        // Backend không có /courses/instructor/{id}; dùng filter instructor_id trên /courses
+        const raw = await apiFetch<any[]>(`/courses?instructor_id=${instructorId}`);
+        return (raw || []).map(mapApiCourse);
       }
       // Mock logic
       const allCourses = await MockDB.getCourses();
@@ -472,7 +625,8 @@ export const ApiService = {
         const queryStr = queryParams.toString();
         if (queryStr) endpoint += `?${queryStr}`;
       }
-      return apiFetch<Course[]>(endpoint);
+      const raw = await apiFetch<any[]>(endpoint);
+      return (raw || []).map(mapApiCourse);
     }
     return MockDB.getCourses();
   },
@@ -480,21 +634,46 @@ export const ApiService = {
   /** GET /courses/featured */
   async getFeaturedCourses(): Promise<Course[]> {
     devLog('Catalog', 'Fetch highly rated featured courses');
-    if (config.mode === 'api') return apiFetch<Course[]>('/courses/featured');
+    if (config.mode === 'api') {
+      try {
+        const raw = await apiFetch<any[]>('/courses/featured');
+        return (raw || []).map(mapApiCourse);
+      } catch {
+        // Endpoint may not exist on backend — fallback: filter from all courses
+        const all = await this.getCourses();
+        return all.filter(c => c.isFeatured);
+      }
+    }
     return (await MockDB.getCourses()).filter(c => c.isFeatured);
   },
 
-  /** GET /courses/bestsellers */
+  /** GET /courses (sorted by enrollments as bestsellers) */
   async getBestsellerCourses(): Promise<Course[]> {
     devLog('Catalog', 'Fetch best-selling courses');
-    if (config.mode === 'api') return apiFetch<Course[]>('/courses/bestsellers');
+    if (config.mode === 'api') {
+      try {
+        // Backend has no /courses/bestsellers route; use featured as proxy
+        const raw = await apiFetch<any[]>('/courses/featured');
+        return (raw || []).map(mapApiCourse);
+      } catch {
+        const all = await this.getCourses();
+        return all.filter(c => c.isFeatured).slice(0, 6);
+      }
+    }
     return (await MockDB.getCourses()).filter(c => c.isBestseller);
   },
 
   /** GET /courses/latest */
   async getLatestCourses(): Promise<Course[]> {
     devLog('Catalog', 'Fetch newly published curriculum');
-    if (config.mode === 'api') return apiFetch<Course[]>('/courses/latest');
+    if (config.mode === 'api') {
+      try {
+        const raw = await apiFetch<any[]>('/courses/latest');
+        return (raw || []).map(mapApiCourse);
+      } catch {
+        return [];
+      }
+    }
     return [];
   },
 
@@ -503,7 +682,8 @@ export const ApiService = {
     devLog('Catalog', 'Sort course directory dynamically', params);
     if (config.mode === 'api') {
       const qParams = new URLSearchParams(params).toString();
-      return apiFetch<Course[]>(`/courses/sort?${qParams}`);
+      const raw = await apiFetch<any[]>(`/courses/sort?${qParams}`);
+      return (raw || []).map(mapApiCourse);
     }
     return [];
   },
@@ -511,7 +691,10 @@ export const ApiService = {
   /** GET /courses/{slug} */
   async getCourseBySlug(slug: string): Promise<Course> {
     devLog('Catalog', `View public course node payload with slug: ${slug}`);
-    if (config.mode === 'api') return apiFetch<Course>(`/courses/${slug}`);
+    if (config.mode === 'api') {
+      const raw = await apiFetch<any>(`/courses/${slug}`);
+      return mapApiCourse(raw);
+    }
     throw new Error('Course slug lookup requires backend API mode.');
   },
 
@@ -621,18 +804,18 @@ export const ApiService = {
   async getInstructorCourses(instructorId: string, filters?: any): Promise<Course[]> {
     devLog('Catalog', `Fetch courses for instructor ID: ${instructorId}`, filters);
     if (config.mode === 'api') {
-      let endpoint = `/instructors/${instructorId}/courses`;
+      // Backend không có /instructors/{id}/courses; dùng filter instructor_id trên /courses
+      const queryParams = new URLSearchParams();
+      queryParams.append('instructor_id', String(instructorId));
       if (filters) {
-        const queryParams = new URLSearchParams();
         Object.keys(filters).forEach(key => {
           if (filters[key] !== undefined && filters[key] !== null) {
             queryParams.append(key, String(filters[key]));
           }
         });
-        const queryStr = queryParams.toString();
-        if (queryStr) endpoint += `?${queryStr}`;
       }
-      return apiFetch<Course[]>(endpoint);
+      const raw = await apiFetch<any[]>(`/courses?${queryParams.toString()}`);
+      return (raw || []).map(mapApiCourse);
     }
     return [];
   },
@@ -737,7 +920,23 @@ export const ApiService = {
   /** GET /me/courses */
   async getMyEnrolledCourses(): Promise<Course[]> {
     devLog('Learning', 'Get my bought/enrolled courses library');
-    if (config.mode === 'api') return apiFetch<Course[]>('/me/courses');
+    if (config.mode === 'api') {
+      try {
+        const raw = await apiFetch<any[]>('/me/courses');
+        return (raw || []).map((enrollment: any) => {
+          // API returns enrollment objects: { id, status, progress_percent, course: {...} }
+          const course = enrollment.course || enrollment;
+          const mapped = mapApiCourse(course);
+          // Merge enrollment progress data
+          mapped.progress = enrollment.progress_percent ?? 0;
+          mapped.enrolledAt = enrollment.enrolled_at || '';
+          mapped.isPurchased = true;
+          return mapped;
+        });
+      } catch {
+        return [];
+      }
+    }
     return [];
   },
 
@@ -783,6 +982,27 @@ export const ApiService = {
     return { sections: [] };
   },
 
+  /**
+   * GET /courses/{id}/outline → mapped Chapter[] for the classroom sidebar.
+   * The /me/courses list only carries basic info (no sections/lessons), so the
+   * classroom loads the outline separately to build the lesson tree.
+   *
+   * Uses the PUBLIC outline (not /learn/.../outline): the learn endpoint requires
+   * an active enrollment and 403s otherwise, which left the classroom blank for
+   * any not-yet-enrolled/preview view. The public outline returns the full
+   * published curriculum; per-lesson access is still gated in the classroom.
+   * Tolerates both `{ sections: [...] }` and a bare sections array response.
+   */
+  async getStudentCourseChapters(courseId: string): Promise<Chapter[]> {
+    const outline = await this.getCourseOutline(courseId);
+    const sections = Array.isArray(outline) ? outline : (outline?.sections || []);
+    return sections.map((section: any, sIdx: number) => ({
+      id: String(section.id ?? `s-${sIdx}`),
+      title: section.title || `Chương ${sIdx + 1}`,
+      lessons: (section.lessons || []).map((l: any) => mapApiLesson(l)),
+    }));
+  },
+
   /** GET /learn/courses/{id}/progress */
   async getStudentCourseProgress(courseId: string): Promise<any> {
     devLog('Learning', `Pull complete detailed study data node: ${courseId}`);
@@ -797,6 +1017,22 @@ export const ApiService = {
     throw new Error('Secure classroom payload requires active API authentication.');
   },
 
+  /**
+   * GET /learn/lessons/{id}/video-url
+   * Trả về link streaming đã ký (temporary signed URL) cho học viên đã ghi danh.
+   * Backend: LearningController@signedLessonVideoUrl -> { stream_url, expires_in, expires_at }.
+   * Link này có thể gán thẳng vào <video src> (chữ ký + u/s nằm trong query, không cần header).
+   */
+  async getSignedLessonVideoUrl(lessonId: string, ttlSeconds?: number): Promise<{ stream_url: string; expires_in: number; expires_at: string }> {
+    devLog('Learning', `Request signed streaming URL for Lesson: ${lessonId}`, { ttlSeconds });
+    if (config.mode === 'api') {
+      const qs = ttlSeconds ? `?ttl_seconds=${ttlSeconds}` : '';
+      return apiFetch<{ stream_url: string; expires_in: number; expires_at: string }>(`/learn/lessons/${lessonId}/video-url${qs}`);
+    }
+    // Mock mode: không có video private, trả rỗng để UI fallback sang videoUrl/preview.
+    return { stream_url: '', expires_in: 0, expires_at: '' };
+  },
+
   /** GET /learn/lessons/{id}/check-access */
   async verifyClassroomAccess(lessonId: string): Promise<{ has_access: boolean }> {
     devLog('Learning', `Assert system eligibility node of Lesson ID: ${lessonId}`);
@@ -807,7 +1043,10 @@ export const ApiService = {
   /** PATCH /learn/lessons/{id}/complete */
   async markLessonAsComplete(lessonId: string): Promise<{ success: boolean }> {
     devLog('Learning', `Setting milestone checkmark to Lesson: ${lessonId}`);
-    if (config.mode === 'api') return apiFetch<{ success: boolean }>(`/learn/lessons/${lessonId}/complete`, { method: 'PATCH' });
+    if (config.mode === 'api') return apiFetch<{ success: boolean }>(`/learn/lessons/${lessonId}/complete`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completed: true }),
+    });
     return { success: true };
   },
 
@@ -925,16 +1164,28 @@ export const ApiService = {
   // MODULE 7. ORDERS & TRANSACTIONS
   // ==========================================
 
-  /** POST /orders */
-  async createCheckoutOrder(courseIds: string[]): Promise<any> {
-    devLog('Orders', 'Assembling payment carts into transaction invoice', courseIds);
+  /** POST /orders — backend expects a single course_id (integer). Returns the created (pending) order. */
+  async createCheckoutOrder(courseId: string): Promise<any> {
+    devLog('Orders', 'Create course purchase order', courseId);
     if (config.mode === 'api') {
       return apiFetch<any>('/orders', {
         method: 'POST',
-        body: JSON.stringify({ course_ids: courseIds }),
+        body: JSON.stringify({ course_id: Number(courseId) }),
       });
     }
     return { id: 'ord-mock', status: 'pending', total: 0 };
+  },
+
+  /** POST /payments — pay a course order (manual/demo). Backend marks it paid and auto-creates the enrollment. */
+  async payCourseOrder(orderId: string | number, method: string = 'manual'): Promise<any> {
+    devLog('Orders', `Pay course order ${orderId} via ${method}`);
+    if (config.mode === 'api') {
+      return apiFetch<any>('/payments', {
+        method: 'POST',
+        body: JSON.stringify({ order_id: Number(orderId), payment_method: method, transaction_code: 'MH-' + orderId }),
+      });
+    }
+    return { success: true };
   },
 
   /** POST /orders/apply-coupon */
@@ -1116,7 +1367,8 @@ export const ApiService = {
   async approveCourse(courseId: string): Promise<{ success: boolean }> {
     devLog('Admin', `Approve course ID: ${courseId}`);
     if (config.mode === 'api') {
-      return apiFetch<any>(`/admin/courses/${courseId}/approve`, { method: 'POST' });
+      // Backend route: PATCH /admin/courses/{courseId}/approve (AdminCourseApprovalController@approve)
+      return apiFetch<any>(`/admin/courses/${courseId}/approve`, { method: 'PATCH' });
     }
     await MockDB.approveCourse(courseId);
     return { success: true };
@@ -1126,9 +1378,10 @@ export const ApiService = {
   async rejectCourse(courseId: string, reason: string): Promise<{ success: boolean }> {
     devLog('Admin', `Reject course ID: ${courseId} with reason: ${reason}`);
     if (config.mode === 'api') {
-      return apiFetch<any>(`/admin/courses/${courseId}/reject`, { 
-        method: 'POST',
-        body: JSON.stringify({ reason }) 
+      // Backend route: PATCH /admin/courses/{courseId}/reject (AdminCourseApprovalController@reject), body { reason }
+      return apiFetch<any>(`/admin/courses/${courseId}/reject`, {
+        method: 'PATCH',
+        body: JSON.stringify({ reason })
       });
     }
     await MockDB.rejectCourse(courseId, reason);
@@ -1635,13 +1888,25 @@ export const ApiService = {
     return { success: true, message: 'Yêu cầu quyền Admin hệ thống đã được gửi đến Super Admin.' };
   },
 
-  /** POST /roles/request-instructor */
-  async requestInstructorRole(payload: any): Promise<{ success: boolean; message: string }> {
+  /** POST /me/instructor-upgrade — learner gửi yêu cầu nâng cấp giảng viên */
+  async requestInstructorRole(payload: any): Promise<any> {
     devLog('Auth', 'Request Instructor Role', payload);
     if (config.mode === 'api') {
-      return apiFetch<{ success: boolean; message: string }>('/roles/request-instructor', {
+      // Backend StoreInstructorUpgradeRequest bắt buộc: bio(>=30), expertise, experience_years,
+      // level, bank_provider, bank_account_number, bank_account_name (phone nullable).
+      const body = {
+        phone: payload.phone || undefined,
+        bio: payload.bio,
+        expertise: payload.expertise,
+        experience_years: Number(payload.experienceYears) || 0,
+        level: payload.level,
+        bank_provider: payload.bankProvider,
+        bank_account_number: payload.bankAccountNumber,
+        bank_account_name: payload.bankAccountName,
+      };
+      return apiFetch<any>('/me/instructor-upgrade', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(body)
       });
     }
     
@@ -1665,24 +1930,42 @@ export const ApiService = {
     return { success: true, message: 'Yêu cầu trở thành giảng viên đã được gửi đi.' };
   },
 
-  /** GET /roles/requests */
+  /** GET /admin/instructor-upgrade-requests — danh sách yêu cầu đang chờ duyệt (chuẩn hóa về shape UI) */
   async getInstructorRequests(): Promise<InstructorRequest[]> {
     devLog('Auth', 'Get Instructor Requests');
     if (config.mode === 'api') {
-      const data = await apiFetch<any>('/roles/requests');
-      return data.requests || [];
+      const data = await apiFetch<any>('/admin/instructor-upgrade-requests');
+      const items = data?.items || (Array.isArray(data) ? data : []) || [];
+      return (items as any[]).map((it: any) => ({
+        id: String(it.user?.id ?? ''),
+        userId: String(it.user?.id ?? ''),
+        fullName: it.user?.full_name || '',
+        email: it.user?.email || '',
+        phone: it.user?.phone || '',
+        status: it.application_status === 'approved' ? 'approved'
+          : it.application_status === 'rejected' ? 'rejected' : 'pending',
+        requestType: 'instructor',
+        bio: it.instructor_profile?.bio || '',
+        expertise: it.instructor_profile?.expertise || '',
+        experienceYears: it.instructor_profile?.experience_years ?? '',
+        level: it.instructor_profile?.level || '',
+        bankProvider: it.payout_account?.provider || '',
+        bankAccountNumber: it.payout_account?.account_number || '',
+        bankAccountName: it.payout_account?.account_name || '',
+        submittedAt: it.submitted_at || '',
+        reviewNote: it.review_note || '',
+      })) as any;
     }
     return JSON.parse(localStorage.getItem('mindhub_instructor_requests') || '[]');
   },
 
-  /** POST /roles/resolve */
+  /** PATCH /admin/instructor-upgrade-requests/{userId}/approve|reject (requestId chính là userId) */
   async resolveInstructorRequest(payload: { requestId: string; action: 'approve' | 'reject'; rejectionReason?: string }): Promise<{ success: boolean; message: string }> {
     devLog('Auth', 'Resolve Instructor Request', payload);
     if (config.mode === 'api') {
-      return apiFetch<{ success: boolean; message: string }>('/roles/resolve', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
+      const verb = payload.action === 'approve' ? 'approve' : 'reject';
+      await apiFetch<any>(`/admin/instructor-upgrade-requests/${payload.requestId}/${verb}`, { method: 'PATCH' });
+      return { success: true, message: payload.action === 'approve' ? 'Đã phê duyệt yêu cầu giảng viên.' : 'Đã từ chối yêu cầu.' };
     }
     
     // Fallback mock mode
@@ -1809,7 +2092,8 @@ export const ApiService = {
   async updateCourseStatusAdmin(courseId: string, status: string): Promise<{ success: boolean; message: string }> {
     devLog('Admin', `Update course status to ${status}`, { courseId });
     if (config.mode === 'api') {
-      return apiFetch<{ success: boolean; message: string }>(`/admin/courses/${courseId}/status`, {
+      // Backend has no /status sub-route; status is updated via PATCH /admin/courses/{id} (AdminController@updateCourse, UpdateAdminCourseRequest accepts `status`)
+      return apiFetch<{ success: boolean; message: string }>(`/admin/courses/${courseId}`, {
         method: 'PATCH',
         body: JSON.stringify({ status })
       });
@@ -1830,11 +2114,18 @@ export const ApiService = {
     return { success: true, message: 'Mock: Đã gửi liên hệ' };
   },
 
-  /** GET /packages */
-  async getCoursePackages(): Promise<any[]> {
-    devLog('Packages', 'Get course creation packages');
+  /**
+   * Danh sách gói lượt tạo khóa học.
+   * Backend tách route theo role: instructor -> /instructor/credit-packages, admin -> /admin/credit-packages.
+   * Model CourseCreditPackage: { id, name, description, credits, price, status, sort_order } (khớp UI).
+   */
+  async getCoursePackages(scope: 'instructor' | 'admin' = 'instructor'): Promise<any[]> {
+    devLog('Packages', 'Get course creation packages', { scope });
     if (config.mode === 'api') {
-      return apiFetch<any[]>('/packages');
+      const endpoint = scope === 'admin' ? '/admin/credit-packages' : '/instructor/credit-packages';
+      const res = await apiFetch<any>(endpoint);
+      // Có thể trả mảng trực tiếp hoặc paginator {data:[...]}
+      return Array.isArray(res) ? res : (res?.data || []);
     }
     // Mock packages
     return [
@@ -1845,11 +2136,9 @@ export const ApiService = {
   },
 
   async getPackageById(packageId: string): Promise<any> {
-    if (config.mode === 'api') {
-      return apiFetch<any>(`/packages/${packageId}`);
-    }
-    const packages = await this.getCoursePackages();
-    const pkg = packages.find(p => p.id === packageId);
+    // Backend không có GET /packages/{id}; lấy từ danh sách rồi lọc theo id.
+    const packages = await this.getCoursePackages('instructor');
+    const pkg = packages.find(p => String(p.id) === String(packageId));
     if (!pkg) throw new Error('Không tìm thấy gói');
     return pkg;
   },
@@ -1857,10 +2146,12 @@ export const ApiService = {
   async createPackageOrder(payload: { userId: string, packageId: string, couponCode?: string }): Promise<any> {
     devLog('Payments', 'Create package order', payload);
     if (config.mode === 'api') {
-      return apiFetch<any>('/payments/create-order', {
+      // Backend: POST /instructor/credit-orders body { credit_package_id }, trả { success, message, data: order }
+      const order = await apiFetch<any>('/instructor/credit-orders', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ credit_package_id: Number(payload.packageId) })
       });
+      return { success: true, order };
     }
     // Mock order creation
     const pkg = await this.getPackageById(payload.packageId);
@@ -1882,6 +2173,9 @@ export const ApiService = {
   async confirmPackagePayment(payload: { orderCode: string, paymentMethod: string }): Promise<any> {
     devLog('Payments', 'Confirm package payment', payload);
     if (config.mode === 'api') {
+      // ⚠️ Backend CHƯA có route POST /payments/confirm cho gói lượt.
+      // Thực tế đơn credit-order nên thanh toán qua VNPay (POST /payments/vnpay/create) rồi backend xác nhận qua vnpay-return.
+      // Giữ tạm lời gọi này để đánh dấu; cần thống nhất luồng thanh toán gói lượt ở backend.
       return apiFetch<any>('/payments/confirm', {
         method: 'POST',
         body: JSON.stringify(payload)
@@ -1909,9 +2203,11 @@ export const ApiService = {
     return { success: true, order: updatedOrder };
   },
 
-  async getInstructorCreditBalance(instructorId: string): Promise<any> {
+  // Số dư lượt của giảng viên hiện tại. Backend lấy theo user đã đăng nhập (bỏ qua instructorId).
+  // GET /instructor/course-credits -> { instructor_id, total_credits, used_credits, remaining_credits }
+  async getInstructorCreditBalance(_instructorId: string): Promise<any> {
     if (config.mode === 'api') {
-      return apiFetch<any>(`/credits/balance/${instructorId}`);
+      return apiFetch<any>('/instructor/course-credits');
     }
     // Mock balance
     const quota = await MockDB.getInstructorQuota();
@@ -1922,24 +2218,22 @@ export const ApiService = {
     };
   },
 
-  async getInstructorCreditTransactions(instructorId: string): Promise<any[]> {
+  // GET /instructor/credit-transactions -> paginator { data: [...] }
+  async getInstructorCreditTransactions(_instructorId: string): Promise<any[]> {
     if (config.mode === 'api') {
-      return apiFetch<any[]>(`/credits/transactions/${instructorId}`);
+      const res = await apiFetch<any>('/instructor/credit-transactions');
+      return Array.isArray(res) ? res : (res?.data || []);
     }
     return [];
   },
 
-  async getInstructorPackageOrders(instructorId: string): Promise<any[]> {
-    if (config.mode === 'api') {
-      return apiFetch<any[]>(`/credits/orders/${instructorId}`);
-    }
+  // Backend CHƯA có route lịch sử đơn mua gói của instructor -> trả rỗng (cần bổ sung backend nếu dùng).
+  async getInstructorPackageOrders(_instructorId: string): Promise<any[]> {
     return [];
   },
 
+  // Backend CHƯA có route danh sách đơn mua gói cho admin -> trả rỗng (cần bổ sung backend nếu dùng).
   async getAdminPackageOrders(): Promise<any[]> {
-    if (config.mode === 'api') {
-      return apiFetch<any[]>('/credits/admin/orders');
-    }
     return [];
   }
 };

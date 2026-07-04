@@ -34,6 +34,11 @@ export function ProfilePage({ currentUser, setCurrentUser, navigateTo }: Profile
   const [instructorExpertise, setInstructorExpertise] = useState(currentUser.expertise || '');
   const [instructorExperience, setInstructorExperience] = useState(currentUser.experienceYears || '');
   const [instructorPortfolio, setInstructorPortfolio] = useState(currentUser.portfolioUrl || '');
+  // Backend /me/instructor-upgrade bắt buộc thêm cấp độ giảng viên + tài khoản nhận thanh toán
+  const [instructorLevel, setInstructorLevel] = useState('beginner');
+  const [bankProvider, setBankProvider] = useState('');
+  const [bankAccountNumber, setBankAccountNumber] = useState('');
+  const [bankAccountName, setBankAccountName] = useState('');
   const [leaveReason, setLeaveReason] = useState('');
   const [roleRequesting, setRoleRequesting] = useState(false);
   
@@ -138,15 +143,19 @@ export function ProfilePage({ currentUser, setCurrentUser, navigateTo }: Profile
     } else if (otpAction === 'request_instructor') {
       try {
         setRoleRequesting(true);
-        await ApiService.requestInstructorRole({ 
-          userId: currentUser.id, 
-          fullName: currentUser.name, 
-          email: currentUser.email, 
-          phone: currentUser.phone || editUser.phone || '', 
+        await ApiService.requestInstructorRole({
+          userId: currentUser.id,
+          fullName: currentUser.name,
+          email: currentUser.email,
+          phone: currentUser.phone || editUser.phone || '',
           bio: instructorBio,
           expertise: instructorExpertise,
           experienceYears: instructorExperience,
-          portfolioUrl: instructorPortfolio
+          portfolioUrl: instructorPortfolio,
+          level: instructorLevel,
+          bankProvider: bankProvider,
+          bankAccountNumber: bankAccountNumber,
+          bankAccountName: bankAccountName
         });
         updatedUser.roleRequestStatus = 'pending_instructor';
         showNotification('Đã gửi yêu cầu đăng ký Giảng viên thành công! Vui lòng chờ phê duyệt.');
@@ -710,10 +719,60 @@ export function ProfilePage({ currentUser, setCurrentUser, navigateTo }: Profile
                                 placeholder="https://..."
                               />
                             </div>
-                            
+
+                            <div className="mt-4">
+                              <label className="block text-sm font-semibold text-stone-700 mb-1.5">Cấp độ giảng viên</label>
+                              <select
+                                value={instructorLevel}
+                                onChange={e => setInstructorLevel(e.target.value)}
+                                className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-brand-normal focus:ring-1 focus:outline-none bg-white"
+                              >
+                                <option value="beginner">Cơ bản (Beginner)</option>
+                                <option value="intermediate">Trung cấp (Intermediate)</option>
+                                <option value="advanced">Nâng cao (Advanced)</option>
+                                <option value="expert">Chuyên gia (Expert)</option>
+                              </select>
+                            </div>
+
+                            <div className="mt-4 border-t border-stone-100 pt-4">
+                              <p className="text-sm font-bold text-stone-800 mb-2">Tài khoản nhận thanh toán (để nhận doanh thu)</p>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                  <label className="block text-sm font-semibold text-stone-700 mb-1.5">Ngân hàng / Nhà cung cấp</label>
+                                  <input
+                                    type="text"
+                                    value={bankProvider}
+                                    onChange={e => setBankProvider(e.target.value)}
+                                    className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-brand-normal focus:ring-1 focus:outline-none"
+                                    placeholder="VD: Vietcombank, MoMo..."
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-sm font-semibold text-stone-700 mb-1.5">Số tài khoản</label>
+                                  <input
+                                    type="text"
+                                    value={bankAccountNumber}
+                                    onChange={e => setBankAccountNumber(e.target.value)}
+                                    className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-brand-normal focus:ring-1 focus:outline-none"
+                                    placeholder="Số tài khoản ngân hàng"
+                                  />
+                                </div>
+                              </div>
+                              <div className="mt-4">
+                                <label className="block text-sm font-semibold text-stone-700 mb-1.5">Tên chủ tài khoản</label>
+                                <input
+                                  type="text"
+                                  value={bankAccountName}
+                                  onChange={e => setBankAccountName(e.target.value)}
+                                  className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-brand-normal focus:ring-1 focus:outline-none"
+                                  placeholder="VD: NGUYEN VAN A"
+                                />
+                              </div>
+                            </div>
+
                             <div className="flex items-center gap-2 mt-2 p-3 bg-blue-50 rounded-xl text-xs text-blue-800">
                               <ShieldAlert className="w-4 h-4 flex-shrink-0" />
-                              <span>Yêu cầu xác thực Email và OTP Số điện thoại để hoàn tất.</span>
+                              <span>Mô tả chuyên môn cần tối thiểu 30 ký tự. Yêu cầu xác thực Email và OTP Số điện thoại để hoàn tất.</span>
                             </div>
 
                             <button 

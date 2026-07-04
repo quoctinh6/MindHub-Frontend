@@ -757,7 +757,7 @@ export default function AdminDashboard({
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const pkgs = await ApiService.getCoursePackages();
+        const pkgs = await ApiService.getCoursePackages('admin');
         setCoursePackages(pkgs);
         const orders = await ApiService.getAdminPackageOrders();
         setAdminPackageOrders(orders);

@@ -3,6 +3,7 @@ import { Heart, Trash2, Tag, CreditCard, CheckCircle, Download, Landmark, BookOp
 import { Course, Order, Coupon } from '../types';
 import { safeLocalStorage as localStorage } from '../utils/safeStorage';
 import { SYSTEM_COUPONS } from '../data';
+import { ApiService } from '../services/api';
 
 interface CartAndCheckoutProps {
   wishlistCourseIds: string[];
@@ -89,10 +90,42 @@ export default function CartAndCheckout({
     setPhase('paying');
   };
 
-  const handleMockPaymentSuccess = (status: 'success' | 'pending' = 'success') => {
-    if (!checkoutCourse) return;
-    
-    // Generate order receipt
+  const [isPaying, setIsPaying] = useState(false);
+  const methodLabel = paymentMethod === 'momo' ? 'Ví Momo' : 'VNPAY QR';
+
+  const handleMockPaymentSuccess = async (status: 'success' | 'pending' = 'success') => {
+    if (!checkoutCourse || isPaying) return;
+
+    // In API mode, a successful payment must hit the real backend so the order +
+    // enrollment are actually created (otherwise the course won't unlock/stream).
+    if (status === 'success' && ApiService.getConfig().mode === 'api') {
+      setIsPaying(true);
+      try {
+        const orderRes = await ApiService.createCheckoutOrder(checkoutCourse.id);
+        const orderId = orderRes?.id ?? orderRes?.order?.id;
+        if (!orderId) throw new Error('Không tạo được đơn hàng.');
+        await ApiService.payCourseOrder(orderId, 'manual');
+        const order: Order = {
+          id: String(orderRes?.order_code || orderId),
+          date: new Date().toISOString().split('T')[0],
+          courses: [{ id: checkoutCourse.id, title: checkoutCourse.title, price: checkoutCourse.salePrice || checkoutCourse.price }],
+          discountAmount: discountAmount,
+          total: finalTotal,
+          status: 'success',
+          paymentMethod: methodLabel
+        };
+        setCreatedOrder(order);
+        setPhase('receipt');
+        onEnrollSuccess([checkoutCourse.id], order);
+      } catch (err: any) {
+        alert('Thanh toán thất bại: ' + (err?.message || err?.toString() || 'Lỗi không xác định'));
+      } finally {
+        setIsPaying(false);
+      }
+      return;
+    }
+
+    // Mock mode, or "pending" bank-transfer path (no enrollment yet).
     const orderId = 'MIND-' + Math.floor(100000 + Math.random() * 900000);
     const order: Order = {
       id: orderId,
@@ -101,7 +134,7 @@ export default function CartAndCheckout({
       discountAmount: discountAmount,
       total: finalTotal,
       status: status,
-      paymentMethod: paymentMethod === 'momo' ? 'Ví Momo' : 'VNPAY QR'
+      paymentMethod: methodLabel
     };
 
     setCreatedOrder(order);
@@ -371,12 +404,13 @@ export default function CartAndCheckout({
                   {/* Actions row inside col 2 */}
                   <div className="flex flex-col gap-2 pt-2 border-t border-stone-200/85">
                     <div className="flex flex-col sm:flex-row gap-2">
-                      <button 
+                      <button
                         type="button"
-                        onClick={() => handleMockPaymentSuccess('success')} 
-                        className="flex-1 bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-bold py-2.5 px-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+                        onClick={() => handleMockPaymentSuccess('success')}
+                        disabled={isPaying}
+                        className="flex-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 disabled:cursor-not-allowed text-white text-[10.5px] font-bold py-2.5 px-4 rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
                       >
-                        <CheckCircle className="w-4 h-4" /> Thanh toán tự động (Ghi danh ngay)
+                        <CheckCircle className="w-4 h-4" /> {isPaying ? 'Đang xử lý...' : 'Thanh toán tự động (Ghi danh ngay)'}
                       </button>
                       
                       <button 

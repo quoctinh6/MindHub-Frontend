@@ -265,6 +265,7 @@ export default function App() {
 
   // Enrolled courses (purchased courses by student)
   const [enrolledCourseIds, setEnrolledCourseIds] = useState<string[]>([]);
+  const [enrolledCourses, setEnrolledCourses] = useState<Course[]>([]);
 
   // Orders and transactions history (student payments & admin control)
   const [orders, setOrders] = useState<Order[]>([]);
@@ -377,6 +378,7 @@ export default function App() {
           if (!active) return;
           if (enrolledList && enrolledList.length > 0) {
             setEnrolledCourseIds(enrolledList.map(c => c.id));
+            setEnrolledCourses(enrolledList);
           }
         }).catch(e => console.warn('Lỗi nạp lịch sử học khóa học DB:', e));
       }
@@ -396,6 +398,24 @@ export default function App() {
       active = false;
     };
   }, [apiConfigMode, currentUser.id]);
+
+  // Auto-fix broken course banner images after render
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const imgs = document.querySelectorAll('img[alt="Course banner"]');
+      imgs.forEach(img => {
+        const imgEl = img as HTMLImageElement;
+        if (imgEl.complete && imgEl.naturalWidth === 0 && !imgEl.src.includes('placehold.co')) {
+          // Extract course title from nearest heading
+          const card = imgEl.closest('[class*="rounded-3xl"]');
+          const titleEl = card?.querySelector('h3, [class*="font-semibold"], [class*="font-bold"]');
+          const title = titleEl?.textContent?.substring(0, 25) || 'MindHub';
+          imgEl.src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(title)}`;
+        }
+      });
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [courses, featuredCourses, bestsellerCourses]);
 
   // Listen to global legal / support triggers for decoupled modals activation
   useEffect(() => {
@@ -460,6 +480,24 @@ export default function App() {
 
   // Selected Detail Course viewer
   const [viewedCourse, setViewedCourse] = useState<Course | null>(null);
+
+  // Course cards come from list endpoints (no sections), so the detail view opens
+  // with 0 chapters. Hydrate its curriculum from the public outline when missing.
+  useEffect(() => {
+    if (!viewedCourse) return;
+    if (viewedCourse.chapters && viewedCourse.chapters.length > 0) return;
+    if (ApiService.getConfig().mode !== 'api') return;
+    const courseId = viewedCourse.id;
+    let cancelled = false;
+    ApiService.getStudentCourseChapters(courseId)
+      .then(chapters => {
+        if (cancelled || !chapters.length) return;
+        setViewedCourse(prev => (prev && prev.id === courseId ? { ...prev, chapters } : prev));
+      })
+      .catch(err => console.warn('Không nạp được giáo án khóa học:', err?.message || err));
+    return () => { cancelled = true; };
+  }, [viewedCourse?.id]);
+
   const [isDetailDarkMode, setIsDetailDarkMode] = useState<boolean>(false);
   const [selectedDrink, setSelectedDrink] = useState<'espresso' | 'cappuccino' | 'matcha'>('espresso');
   const [selectedTable, setSelectedTable] = useState<number>(5);
@@ -1575,6 +1613,8 @@ export default function App() {
             alt="Course banner" 
             className="w-full h-44 object-cover cursor-pointer group-hover:scale-102 transition-transform duration-500" 
             onClick={() => setViewedCourse(c)} 
+            onError={(e) => { (e.target as HTMLImageElement).src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; }}
+            onLoad={(e) => { const img = e.target as HTMLImageElement; if (img.naturalWidth === 0 && !img.src.includes('placehold.co')) { img.src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; } }}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
           <button 
@@ -3667,9 +3707,9 @@ export default function App() {
                         </h3>
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] bg-[#f5ece3] text-[#8b5e3c] font-bold px-2.5 py-1 rounded-md">
-                            {courses.filter(c => enrolledCourseIds.includes(c.id)).length} KHÓA ĐANG HỌC
+                            {enrolledCourses.length} KHÓA ĐANG HỌC
                           </span>
-                          {courses.filter(c => enrolledCourseIds.includes(c.id)).length > 0 && (
+                          {enrolledCourses.length > 0 && (
                             <div className="hidden md:flex items-center gap-1 ml-2">
                               <button 
                                 onClick={() => {
@@ -3704,7 +3744,7 @@ export default function App() {
                         <div className="text-center py-12 text-stone-400 bg-white border border-brand-light-active rounded-3xl animate-pulse">
                           <p className="text-xs font-bold">Đang tải dữ liệu khóa học đã tham gia...</p>
                         </div>
-                      ) : courses.filter(c => c && Array.isArray(enrolledCourseIds) && enrolledCourseIds.includes(c.id)).length === 0 ? (
+                      ) : enrolledCourses.length === 0 ? (
                         <div className="text-center py-12 text-stone-400 bg-white border border-dashed border-stone-300 rounded-3xl shadow-3xs p-8 space-y-3">
                           <BookOpen className="w-10 h-10 text-stone-300 mx-auto" />
                           <p className="text-sm font-bold text-stone-600">Bạn chưa tham gia khóa học nào</p>
@@ -3727,7 +3767,7 @@ export default function App() {
                           className="flex gap-4 md:gap-5 overflow-x-auto flex-nowrap scrollbar-hide py-2 scroll-smooth"
                         >
                           {(() => {
-                            const enrolledList = courses.filter(c => c && Array.isArray(enrolledCourseIds) && enrolledCourseIds.includes(c.id)).sort((a, b) => {
+                            const enrolledList = [...enrolledCourses].sort((a, b) => {
                               const timeA = (a as any).lastAccessedAt || (a as any).updatedAt || (a as any).enrolledAt || a.createdAt || '';
                               const timeB = (b as any).lastAccessedAt || (b as any).updatedAt || (b as any).enrolledAt || b.createdAt || '';
                               return timeB.localeCompare(timeA);
@@ -3759,7 +3799,7 @@ export default function App() {
                                       className="w-72 sm:w-80 shrink-0 border border-brand-light-active bg-white rounded-3xl overflow-hidden flex flex-col justify-between hover-glow-card transition-all duration-300 text-left shadow-xs"
                                     >
                                       <div className="relative">
-                                        <img src={c.image} alt="Course banner" className="w-full h-36 object-cover" />
+                                        <img src={c.image} alt="Course banner" className="w-full h-36 object-cover" onError={(e) => { (e.target as HTMLImageElement).src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; }} onLoad={(e) => { const img = e.target as HTMLImageElement; if (img.naturalWidth === 0 && !img.src.includes('placehold.co')) { img.src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; } }} />
                                         <div className="absolute top-2 left-2">
                                           <span className={`text-[9px] px-2.5 py-1 rounded-lg font-bold uppercase tracking-wider shadow-sm ${badgeClass}`}>
                                             {statusLabel}
@@ -5322,7 +5362,7 @@ export default function App() {
                           className="border border-brand-light-active bg-white rounded-3xl overflow-hidden flex flex-col justify-between hover-glow-card transition-all duration-300 text-left shadow-xs"
                         >
                           <div className="relative">
-                            <img src={c.image} alt="Course banner" className="w-full h-40 object-cover" />
+                            <img src={c.image} alt="Course banner" className="w-full h-40 object-cover" onError={(e) => { (e.target as HTMLImageElement).src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; }} onLoad={(e) => { const img = e.target as HTMLImageElement; if (img.naturalWidth === 0 && !img.src.includes('placehold.co')) { img.src = `https://placehold.co/800x450/1a1a2e/e0e0e0?text=${encodeURIComponent(c.title.substring(0, 20))}`; } }} />
                             <div className="absolute top-2 left-2">
                               <span className={`text-[9px] px-2.5 py-1 rounded-lg font-bold uppercase tracking-wider shadow-sm ${badgeClass}`}>
                                 {statusLabel}
